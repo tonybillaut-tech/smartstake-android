@@ -27,76 +27,9 @@ jobs:
           npx capacitor-assets generate --android || true
           npx cap sync android
           printf '\ndependencies {\n  implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))\n  implementation("com.android.billingclient:billing:8.3.0")\n}\n' >> android/app/build.gradle
-          cat << 'EOF' > android/app/src/main/java/com/tonybillaut/smartstake/BillingBridge.java
-          package com.tonybillaut.smartstake;
-          import android.app.Activity;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.WebView;
-          import android.widget.Toast;
-          import com.android.billingclient.api.*;
-          import java.util.*;
-          public class BillingBridge implements PurchasesUpdatedListener {
-              private final Activity activity; private final WebView webView; private final BillingClient billingClient; private String pendingProduct = "vip_pro";
-              public BillingBridge(Activity a, WebView w) {
-                  this.activity = a; this.webView = w;
-                  this.billingClient = BillingClient.newBuilder(a).setListener(this).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build();
-                  connect();
-              }
-              private void connect() { billingClient.startConnection(new BillingClientStateListener() { public void onBillingSetupFinished(BillingResult r) {} public void onBillingServiceDisconnected() {} }); }
-              @JavascriptInterface public void buy(String productId, String basePlanId) {
-                  this.pendingProduct = productId;
-                  if (!billingClient.isReady()) { connect(); activity.runOnUiThread(() -> Toast.makeText(activity, "Connexion Google Play...", Toast.LENGTH_SHORT).show()); return; }
-                  QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder().setProductList(Collections.singletonList(QueryProductDetailsParams.Product.newBuilder().setProductId(productId).setProductType(BillingClient.ProductType.SUBS).build())).build();
-                  billingClient.queryProductDetailsAsync(params, (res, det) -> {
-                      List<ProductDetails> list = det != null ? det.getProductDetailsList() : Collections.emptyList();
-                      if (res.getResponseCode() != BillingClient.BillingResponseCode.OK || list.isEmpty()) { activity.runOnUiThread(() -> Toast.makeText(activity, "Offre indisponible: " + productId, Toast.LENGTH_SHORT).show()); return; }
-                      ProductDetails pd = list.get(0); List<ProductDetails.SubscriptionOfferDetails> offers = pd.getSubscriptionOfferDetails();
-                      if (offers == null || offers.isEmpty()) return;
-                      String token = offers.get(0).getOfferToken();
-                      for (ProductDetails.SubscriptionOfferDetails o : offers) if (basePlanId != null && basePlanId.equals(o.getBasePlanId())) { token = o.getOfferToken(); break; }
-                      BillingFlowParams flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).setOfferToken(token).build())).build();
-                      activity.runOnUiThread(() -> billingClient.launchBillingFlow(activity, flow));
-                  });
-              }
-              public void onPurchasesUpdated(BillingResult r, List<Purchase> purchases) {
-                  if (r.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) for (Purchase p : purchases) if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                      if (!p.isAcknowledged()) billingClient.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(), x -> {});
-                      String tier = pendingProduct.contains("oracle") ? "oracle" : "pro";
-                      activity.runOnUiThread(() -> { Toast.makeText(activity, "VIP " + tier.toUpperCase() + " activé !", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("window.location.href = window.location.pathname + '?platform=android&gp_tier=" + tier + "';", null); });
-                  }
-              }
-          }
-          EOF
-          cat << 'EOF' > android/app/src/main/java/com/tonybillaut/smartstake/MainActivity.java
-          package com.tonybillaut.smartstake;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebView;
-          import com.getcapacitor.BridgeActivity;
-          import com.getcapacitor.BridgeWebViewClient;
-          public class MainActivity extends BridgeActivity {
-              private BillingBridge billingBridge;
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  if (this.bridge != null && this.bridge.getWebView() != null) {
-                      WebView wv = this.bridge.getWebView(); billingBridge = new BillingBridge(this, wv); wv.addJavascriptInterface(billingBridge, "AndroidBilling");
-                      this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
-                          public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                              Uri u = req.getUrl();
-                              if (u != null && u.getQueryParameter("gp_buy") != null) {
-                                  String[] p = u.getQueryParameter("gp_buy").split(":");
-                                  if (p.length == 2) billingBridge.buy(p[0], p[1]);
-                                  return true;
-                              }
-                              return super.shouldOverrideUrlLoading(v, req);
-                          }
-                      });
-                  }
-              }
-          }
-          EOF
-          cp release.jks android/app/release.jks && cd android && chmod +x gradlew
+          cp src/*.java android/app/src/main/java/com/tonybillaut/smartstake/
+          cp release.jks android/app/release.jks
+          cd android && chmod +x gradlew
           ./gradlew assembleDebug bundleRelease -x lintVitalAnalyzeRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/app/release.jks -Pandroid.injected.signing.store.password=Smart2026 -Pandroid.injected.signing.key.alias=smartstake -Pandroid.injected.signing.key.password=Smart2026
       - uses: actions/upload-artifact@v4
         with:
