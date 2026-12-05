@@ -24,14 +24,14 @@ jobs:
           npx cap add android
           sed -i 's/minSdkVersion = [0-9]\+/minSdkVersion = 24/g' android/variables.gradle
           sed -i 's/targetSdkVersion = [0-9]\+/targetSdkVersion = 36/g' android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 5/g' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.0.4"/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 6/g' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.0.5"/g' android/app/build.gradle
           npx capacitor-assets generate --android || true
           npx cap sync android
           cat << 'EOF' >> android/app/build.gradle
           dependencies {
               implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
-              implementation("com.android.billingclient:billing:7.1.1")
+              implementation("com.android.billingclient:billing:8.3.0")
           }
           EOF
           cat << 'EOF' > android/app/src/main/java/com/tonybillaut/smartstake/BillingBridge.java
@@ -83,7 +83,8 @@ jobs:
                   QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
                       .setProductList(Collections.singletonList(prod))
                       .build();
-                  billingClient.queryProductDetailsAsync(params, (result, detailsList) -> {
+                  billingClient.queryProductDetailsAsync(params, (result, detailsResult) -> {
+                      List<ProductDetails> detailsList = detailsResult != null ? detailsResult.getProductDetailsList() : Collections.emptyList();
                       if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || detailsList.isEmpty()) {
                           activity.runOnUiThread(() -> Toast.makeText(activity, "Offre Google Play indisponible (" + productId + ")", Toast.LENGTH_SHORT).show());
                           return;
