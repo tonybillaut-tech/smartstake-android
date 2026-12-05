@@ -20,12 +20,12 @@ jobs:
           cp *.jpg assets/icon.png || true
           npm init -y && npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets
           npx cap init "SmartStake" "com.tonybillaut.smartstake" --web-dir www
-          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.tonybillaut.smartstake",appName:"SmartStake",webDir:"www",server:{url:["ht","tps:","//","smartstake-app.streamlit.app/?platform=android"].join(""),cleartext:false,allowNavigation:["smartstake-app.streamlit.app","*.streamlit.app"]}},null,2));'
+          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.tonybillaut.smartstake",appName:"SmartStake",webDir:"www",server:{url:["ht","tps:","//","smartstake-app.streamlit.app/?platform=android"].join(""),cleartext:false,allowNavigation:["*"]}},null,2));'
           npx cap add android
           sed -i 's/minSdkVersion = [0-9]\+/minSdkVersion = 24/g' android/variables.gradle
           sed -i 's/targetSdkVersion = [0-9]\+/targetSdkVersion = 36/g' android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 6/g' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.0.5"/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 7/g' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.0.6"/g' android/app/build.gradle
           npx capacitor-assets generate --android || true
           npx cap sync android
           cat << 'EOF' >> android/app/build.gradle
@@ -133,15 +133,37 @@ jobs:
           cat << 'EOF' > android/app/src/main/java/com/tonybillaut/smartstake/MainActivity.java
           package com.tonybillaut.smartstake;
 
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebViewClient;
 
           public class MainActivity extends BridgeActivity {
+              private BillingBridge billingBridge;
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().addJavascriptInterface(new BillingBridge(this, this.bridge.getWebView()), "AndroidBilling");
+                      WebView wv = this.bridge.getWebView();
+                      billingBridge = new BillingBridge(this, wv);
+                      wv.addJavascriptInterface(billingBridge, "AndroidBilling");
+                      this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                          @Override
+                          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                              Uri uri = request.getUrl();
+                              if (uri != null && uri.getQueryParameter("gp_buy") != null) {
+                                  String[] parts = uri.getQueryParameter("gp_buy").split(":");
+                                  if (parts.length == 2) {
+                                      billingBridge.buy(parts[0], parts[1]);
+                                  }
+                                  return true;
+                              }
+                              return super.shouldOverrideUrlLoading(view, request);
+                          }
+                      });
                   }
               }
           }
@@ -149,11 +171,4 @@ jobs:
           cp release.jks android/app/release.jks
           cd android && chmod +x gradlew
           ./gradlew assembleDebug bundleRelease -x lintVitalAnalyzeRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/app/release.jks -Pandroid.injected.signing.store.password=Smart2026 -Pandroid.injected.signing.key.alias=smartstake -Pandroid.injected.signing.key.password=Smart2026
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SmartStake-PlayStore-Files
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/release.jks
-            
+          
